@@ -4693,6 +4693,7 @@ document.addEventListener('click', async function(e){
 .pr-tag{display:block;margin:0 0 6px;font:700 12px Orbitron,sans-serif;letter-spacing:.6px}
 .pr-on{color:#22c55e}
 .pr-off{color:#ef4444}
+.pr-ban{color:#fff;background:#e03131;border-radius:6px;padding:4px 8px;display:inline-block}
 </style>
 <script>
 (function(){
@@ -4764,7 +4765,7 @@ document.addEventListener('click', async function(e){
     fetch(P.API+'/seen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:P.TOKEN,uids:ids})})
       .then(function(r){if(!r.ok)throw 0;return r.json();})
       .then(function(j){
-        ids.forEach(function(id){var ts=j.seen&&j.seen[id];PR[id]=(ts&&j.now-ts<420000)?'on':'off';});
+        ids.forEach(function(id){var ts=j.seen&&j.seen[id],bu=j.bans&&j.bans[id];PR[id]=(bu&&bu>j.now)?'ban':((ts&&j.now-ts<420000)?'on':'off');});
         results();
       }).catch(function(){});
   }
@@ -4796,7 +4797,7 @@ document.addEventListener('click', async function(e){
       var tag=it.querySelector('.pr-tag'),st=owner&&P.OK?(id===ID?'on':PR[id]):null;
       if(st){
         if(!tag){tag=document.createElement('div');it.insertBefore(tag,it.firstChild);}
-        var cl='pr-tag '+(st==='on'?'pr-on':'pr-off'),tt=st==='on'?'AKTIF':'OFFLINE';
+        var cl='pr-tag '+(st==='ban'?'pr-ban':(st==='on'?'pr-on':'pr-off')),tt=st==='ban'?'AKUN INI SUDAH TERBANNED':(st==='on'?'AKTIF':'OFFLINE');
         if(tag.className!==cl)tag.className=cl;
         if(tag.textContent!==tt)tag.textContent=tt;
       }else if(tag)tag.remove();
@@ -4886,13 +4887,18 @@ document.addEventListener('click', async function(e){
 #uidBan .ub-d{display:none;gap:8px;margin:0 0 14px}
 #uidBan .ub-d.show{display:flex}
 #uidBan .ub-d input,#uidBan .ub-d select{flex:1;min-width:0;box-sizing:border-box;padding:10px;border:2px solid #1e90ff;border-radius:10px;background:#050c1c;color:#fff;font:700 13px Orbitron,sans-serif;text-align:center}
+#uidBan .ub-r{display:none;margin:0 0 14px;text-align:left}
+#uidBan .ub-r.show{display:block}
+#uidBan .ub-r label{display:block;margin:0 0 6px;color:#fff;font:700 12px Orbitron,sans-serif}
+#uidBan .ub-r textarea{width:100%;box-sizing:border-box;padding:10px;border:2px solid #1e90ff;border-radius:10px;background:#050c1c;color:#fff;font:700 12px Orbitron,sans-serif;resize:none}
+#uidBan .ub-r textarea.err,#uidBan .ub-d input.err{border-color:#e03131}
 #uidBan .uc-b{display:flex;gap:10px}
 #uidBan .uc-b button{flex:1;padding:11px;border:2px solid #fff;border-radius:10px;font:700 12px Orbitron,sans-serif;cursor:pointer}
 #uidBan .uc-y{background:#e03131;color:#fff}
 #uidBan .uc-n{background:#ffcc00;color:#222}
 #uidBan button:disabled{opacity:.6}
 </style>
-<div id="uidBan"><div class="uc-box"><p class="uc-t" id="ubT"></p><p class="uc-s" id="ubWho"></p><div class="ub-d" id="ubD"><input type="number" id="ubN" min="1" max="9999" value="1"><select id="ubU"><option value="menit">MENIT</option><option value="jam" selected>JAM</option><option value="hari">HARI</option></select></div><div class="uc-b"><button type="button" class="uc-y" id="ubYes">BANNED</button><button type="button" class="uc-n" id="ubNo">TUTUP</button></div></div></div>
+<div id="uidBan"><div class="uc-box"><p class="uc-t" id="ubT"></p><p class="uc-s" id="ubWho"></p><div class="ub-d" id="ubD"><input type="number" id="ubN" min="1" max="9999" value="1"><select id="ubU"><option value="menit">MENIT</option><option value="jam" selected>JAM</option><option value="hari">HARI</option><option value="permanen">PERMANEN</option></select></div><div class="ub-r" id="ubR"><label for="ubReason">ALASAN BAN</label><textarea id="ubReason" maxlength="100" rows="2" placeholder="TULIS ALASAN BAN"></textarea></div><div class="uc-b"><button type="button" class="uc-y" id="ubYes">BANNED</button><button type="button" class="uc-n" id="ubNo">TUTUP</button></div></div></div>
 <div id="uidConf"><div class="uc-box"><p class="uc-t">YAKIN INGIN MENGHAPUS PENGGUNA INI?</p><p class="uc-s" id="ucWho"></p><div class="uc-b"><button type="button" class="uc-y" id="ucYes">HAPUS</button><button type="button" class="uc-n" id="ucNo">BATAL</button></div></div></div>
 <div id="uidList"><div class="ul-box"><div class="ul-h"><span id="ulTitle">DAFTAR PENGGUNA</span><button type="button" class="ul-x" id="ulX">TUTUP</button></div><div class="ul-list" id="ulList"></div></div></div>
 <script>
@@ -4909,19 +4915,22 @@ document.addEventListener('click', async function(e){
   function close(){box.classList.remove('open');}
   document.getElementById('ulX').onclick=close;
   box.addEventListener('click',function(e){if(e.target===box)close();});
-  var SOFF=0,bx=document.getElementById('uidBan'),bT=document.getElementById('ubT'),bW=document.getElementById('ubWho'),bD=document.getElementById('ubD'),bY=document.getElementById('ubYes'),bN=document.getElementById('ubNo'),bcur=null,bstep='';
-  function rem(ms){var t=Math.max(0,Math.ceil(ms/1000)),d=Math.floor(t/86400),h=Math.floor(t%86400/3600),m=Math.floor(t%3600/60);return (d?d+' HARI ':'')+(h?h+' JAM ':'')+m+' MENIT';}
+  var SOFF=0,bx=document.getElementById('uidBan'),bT=document.getElementById('ubT'),bW=document.getElementById('ubWho'),bD=document.getElementById('ubD'),bR=document.getElementById('ubR'),bU=document.getElementById('ubU'),bNm=document.getElementById('ubN'),bRs=document.getElementById('ubReason'),bY=document.getElementById('ubYes'),bN=document.getElementById('ubNo'),bcur=null,bstep='';
+  var PERM=253402300799000;
+  function rem(ms){if(ms>=PERM-Date.now()-1e10)return 'PERMANEN';var t=Math.max(0,Math.ceil(ms/1000)),d=Math.floor(t/86400),h=Math.floor(t%86400/3600),m=Math.floor(t%3600/60);return (d?d+' HARI ':'')+(h?h+' JAM ':'')+m+' MENIT';}
   function bclose(){bx.classList.remove('open');bcur=null;bY.disabled=false;}
   function brender(){
-    var u=bcur.until;bD.classList.toggle('show',bstep==='dur');bY.textContent='BANNED';bW.textContent=bcur.id+(bcur.nm?' - '+bcur.nm:'');
+    var u=bcur.until;bD.classList.toggle('show',bstep==='dur');bR.classList.toggle('show',bstep==='dur');bNm.style.display=bU.value==='permanen'?'none':'';bY.textContent='BANNED';bW.textContent=bcur.id+(bcur.nm?' - '+bcur.nm:'');
     if(bstep==='ask')bT.textContent='APAKAH ANDA YAKIN UNTUK BAN PENGGUNA INI?';
     else if(bstep==='dur')bT.textContent='ATUR LAMA BANNED';
-    else{bT.textContent='PENGGUNA INI SEDANG DIBANNED';bW.textContent+=' - SISA '+rem(u-(Date.now()+SOFF));bY.textContent='BUKA BAN';}
+    else{bT.textContent='PENGGUNA INI SEDANG DIBANNED';bW.textContent+=(u>=PERM?' - PERMANEN':' - SISA '+rem(u-(Date.now()+SOFF)));bY.textContent='BUKA BAN';}
   }
   function bopen(id,nm,bt){
     var u=parseInt(bt.dataset.until,10)||0;
+    bRs.value='';bRs.classList.remove('err');bU.value='jam';bNm.value='1';
     bcur={id:id,nm:nm,bt:bt,until:u};bstep=(u>Date.now()+SOFF)?'unban':'ask';brender();bx.classList.add('open');
   }
+  bU.onchange=function(){bNm.style.display=bU.value==='permanen'?'none':'';};
   bN.onclick=bclose;
   bx.addEventListener('click',function(e){if(e.target===bx)bclose();});
   function bpost(path,body){
@@ -4940,9 +4949,11 @@ document.addEventListener('click', async function(e){
     var P=window.__pf;if(!bcur||!P||!P.OK)return;
     if(bstep==='ask'){bstep='dur';brender();return;}
     if(bstep==='unban'){bpost('/unban',{});return;}
-    var n=Math.floor(Number(document.getElementById('ubN').value));
-    if(!(n>=1)||n>9999){document.getElementById('ubN').focus();return;}
-    bpost('/ban',{n:n,unit:document.getElementById('ubU').value});
+    var unit=bU.value,n=Math.floor(Number(bNm.value)),rs=bRs.value.trim();
+    bNm.classList.remove('err');bRs.classList.remove('err');
+    if(unit!=='permanen'&&(!(n>=1)||n>9999)){bNm.classList.add('err');bNm.focus();return;}
+    if(!rs){bRs.classList.add('err');bRs.focus();return;}
+    bpost('/ban',{n:n,unit:unit,reason:rs});
   };
   var cf=document.getElementById('uidConf'),cw=document.getElementById('ucWho'),cy=document.getElementById('ucYes'),cn=document.getElementById('ucNo'),cur=null;
   function cclose(){cf.classList.remove('open');cur=null;cy.disabled=false;cy.textContent='HAPUS';}
@@ -5004,17 +5015,28 @@ document.addEventListener('click', async function(e){
 #bnOv .bn-box{width:100%;max-width:380px;box-sizing:border-box;padding:26px 18px;border:4px solid #e03131;border-radius:18px;background:#0b1730;text-align:center;box-shadow:0 0 26px rgba(224,49,49,.85)}
 #bnOv .bn-t{margin:0;color:#fff;font:700 15px Orbitron,sans-serif;line-height:1.5}
 #bnOv .bn-c{margin:18px 0 0;color:#ffcc00;font:900 26px Orbitron,sans-serif;letter-spacing:2px}
+#bnOv .bn-r{margin:14px 0 0;color:#fff;font:700 13px Orbitron,sans-serif;line-height:1.5;word-break:break-word}
+#bnOv .bn-r b{color:#ffcc00}
+#bnOv.perm .bn-c{display:none}
+#bnOv .bn-wa{display:block;width:100%;margin-top:20px;padding:12px;border:2px solid #fff;border-radius:10px;background:#25d366;color:#05260f;font:700 12px Orbitron,sans-serif;cursor:pointer}
+#bnOv .bn-pop{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.7)}
+#bnOv .bn-pop.open{display:flex}
+#bnOv .bn-pb{width:100%;max-width:320px;box-sizing:border-box;padding:22px 16px;border:3px solid #25d366;border-radius:16px;background:#0b1730;text-align:center;box-shadow:0 0 18px rgba(37,211,102,.7)}
+#bnOv .bn-pt{margin:0 0 16px;color:#fff;font:700 13px Orbitron,sans-serif;line-height:1.5}
+#bnOv .bn-go{display:block;padding:12px;border:2px solid #fff;border-radius:10px;background:#25d366;color:#05260f;font:700 13px Orbitron,sans-serif;text-decoration:none}
+#bnOv .bn-x{display:block;width:100%;margin-top:10px;padding:10px;border:2px solid #fff;border-radius:10px;background:#ffcc00;color:#222;font:700 12px Orbitron,sans-serif;cursor:pointer}
+#bnOv.ok .bn-r,#bnOv.ok .bn-wa,#bnOv.ok .bn-pop{display:none}
 #bnOv.ok{background:transparent;pointer-events:none;align-items:flex-start}
 #bnOv.ok .bn-box{margin-top:70px;border-color:#2fbf4a;box-shadow:0 0 26px rgba(47,191,74,.85)}
 #bnOv.ok .bn-c{display:none}
 </style>
-<div id="bnOv" role="alertdialog" aria-live="assertive"><div class="bn-box"><p class="bn-t" id="bnT"></p><p class="bn-c" id="bnC"></p></div></div>
+<div id="bnOv" role="alertdialog" aria-live="assertive"><div class="bn-box"><p class="bn-t" id="bnT"></p><p class="bn-r" id="bnR"></p><p class="bn-c" id="bnC"></p><button type="button" class="bn-wa" id="bnWaBtn">SALAH BANNED? HUBUNGI ADMIN</button></div><div class="bn-pop" id="bnPop"><div class="bn-pb"><p class="bn-pt">HUBUNGI ADMIN JIKA SALAH BANNED</p><a class="bn-go" id="bnGo" href="https://wa.me/628132749966" target="_blank" rel="noopener noreferrer">BUKA WHATSAPP</a><button type="button" class="bn-x" id="bnPx">TUTUP</button></div></div></div>
 <script>
 (function(){
   /* ===== SISTEM BANNED (sisi pengguna) ===== */
-  var ov=document.getElementById('bnOv'),tt=document.getElementById('bnT'),cc=document.getElementById('bnC'),ME=document.getElementById('pfUid');
+  var ov=document.getElementById('bnOv'),tt=document.getElementById('bnT'),cc=document.getElementById('bnC'),rr=document.getElementById('bnR'),pop=document.getElementById('bnPop'),ME=document.getElementById('pfUid');
   if(!ov||!ME)return;
-  var OWNER='0000000001',KEY='pfBanned',ban=null,off=0,tick=null,okT=null;
+  var PERM=253402300799000,OWNER='0000000001',KEY='pfBanned',ban=null,off=0,tick=null,okT=null;
   function norm(t){return ('0000000000'+String(t||'').replace(/\D/g,'')).slice(-10);}
   function uid(){var t=ME.textContent||'';return /\d/.test(t)?norm(t):'';}
   function p2(n){return ('0'+n).slice(-2);}
@@ -5027,9 +5049,11 @@ document.addEventListener('click', async function(e){
     document.documentElement.style.overflow=on?'hidden':'';
     if(on){try{document.activeElement&&document.activeElement.blur();}catch(e){}}
   }
-  function hide(){ov.classList.remove('open','ok');}
+  function hide(){ov.classList.remove('open','ok','perm');pop.classList.remove('open');}
+  document.getElementById('bnWaBtn').onclick=function(){pop.classList.add('open');};
+  document.getElementById('bnPx').onclick=function(){pop.classList.remove('open');};
   function normal(){
-    ov.classList.remove('open');ov.classList.add('open','ok');
+    pop.classList.remove('open');ov.classList.remove('open','perm');ov.classList.add('open','ok');
     tt.textContent='AKUN ANDA SUDAH KEMBALI NORMAL';lock(false);
     clearTimeout(okT);okT=setTimeout(hide,5000);
   }
@@ -5038,7 +5062,10 @@ document.addEventListener('click', async function(e){
   function draw(){if(!ban)return;var left=ban.until-(Date.now()+off);if(left<=0){end();return;}cc.textContent=fmt(left);}
   function showBan(){
     clearTimeout(okT);ov.classList.remove('ok');ov.classList.add('open');
-    tt.textContent='AKUN ANDA TELAH DIBANNED SELAMA '+ban.label;lock(true);draw();
+    var pm=ban.until>=PERM;ov.classList.toggle('perm',pm);
+    tt.textContent=pm?'AKUN ANDA TELAH DIBANNED PERMANEN':'AKUN ANDA TELAH DIBANNED SELAMA '+ban.label;
+    rr.textContent='';var lb=document.createElement('b');lb.textContent='ALASAN BANNED: ';rr.appendChild(lb);rr.appendChild(document.createTextNode(ban.reason||'-'));
+    lock(true);draw();
     if(!tick)tick=setInterval(draw,250);
   }
   function check(){
@@ -5047,13 +5074,13 @@ document.addEventListener('click', async function(e){
     fetch(P.API+'/status?uid='+id,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
       if(!j)return;off=j.now-Date.now();
       if(j.ban){
-        if(!ban||ban.until!==j.ban.until){ban={until:j.ban.until,label:j.ban.label};try{localStorage.setItem(KEY,JSON.stringify({until:ban.until,label:ban.label,off:off}));}catch(e){}showBan();}
+        if(!ban||ban.until!==j.ban.until||ban.reason!==j.ban.reason){ban={until:j.ban.until,label:j.ban.label,reason:j.ban.reason||''};try{localStorage.setItem(KEY,JSON.stringify({until:ban.until,label:ban.label,reason:ban.reason,off:off}));}catch(e){}showBan();}
       }else if(ban){end();}
       else{var had=null;try{had=localStorage.getItem(KEY);}catch(e){}if(had){drop();normal();}}
     }).catch(function(){});
   }
   /* tampilkan lebih awal dari cache bila ban masih berjalan, lalu dicek ke server */
-  try{var c=JSON.parse(localStorage.getItem(KEY)||'null');if(c&&c.until&&Date.now()+(c.off||0)<c.until){ban={until:c.until,label:c.label};off=c.off||0;showBan();}}catch(e){}
+  try{var c=JSON.parse(localStorage.getItem(KEY)||'null');if(c&&c.until&&Date.now()+(c.off||0)<c.until){ban={until:c.until,label:c.label,reason:c.reason||''};off=c.off||0;showBan();}}catch(e){}
   setInterval(function(){if(!document.hidden)check();},5000);
   setTimeout(check,1200);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)check();});
