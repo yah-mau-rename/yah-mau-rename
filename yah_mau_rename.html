@@ -4797,7 +4797,7 @@ document.addEventListener('click', async function(e){
       var tag=it.querySelector('.pr-tag'),st=owner&&P.OK?(id===ID?'on':PR[id]):null;
       if(st){
         if(!tag){tag=document.createElement('div');it.insertBefore(tag,it.firstChild);}
-        var cl='pr-tag '+(st==='ban'?'pr-ban':(st==='on'?'pr-on':'pr-off')),tt=st==='ban'?'AKUN INI SUDAH TERBANNED':(st==='on'?'AKTIF':'OFFLINE');
+        var cl='pr-tag '+(st==='ban'?'pr-ban':(st==='on'?'pr-on':'pr-off')),tt=st==='ban'?'AKUN INI SUDAH DIBANNED':(st==='on'?'AKTIF':'OFFLINE');
         if(tag.className!==cl)tag.className=cl;
         if(tag.textContent!==tt)tag.textContent=tt;
       }else if(tag)tag.remove();
